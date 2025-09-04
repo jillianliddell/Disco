@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Disco Ball Club – Handpose</title>
+<style>
+  html,body{margin:0;height:100%;background:#080812;overflow:hidden}
+  canvas{display:block}
+  .help{position:fixed;left:12px;top:12px;padding:8px 10px;background:#00000099;
+        color:#fff;font:12px/1.3 system-ui;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="help" id="help">Disco Ball 💿
+<br>• Move index fingertip to “spin” the ball (faster = crazier lights)
+<br>• Stop moving = party pauses (ball & beams freeze)
+<br>• Press <b>C</b> = fade clear, <b>H</b> = hide/show help
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<!-- ✅ use ml5 v0.12.2 because handpose was removed from newer versions -->
+<script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"></script>
+<script>
+let video, handpose, predictions = [];
+let showHelp = true;
+
+let angle = 0;
+let lastPt = null;
+let speed = 0;
+let freezeHold = 0;
+
+// Party palette
+const PARTY = [
+  [170,140,255], [120,160,255], [90,210,255],
+  [255,110,170], [255,200, 90]
+];
+
+function setup(){
+  createCanvas(window.innerWidth, window.innerHeight);
+  pixelDensity(1);
+
+  video = createCapture(VIDEO);
+  video.size(width, height);
+  video.hide();
+
+  handpose = ml5.handpose(video, () => console.log("Handpose ready"));
+  handpose.on("predict", res => predictions = res);
+
+  background(8,8,18);
+}
+
+function windowResized(){
+  resizeCanvas(window.innerWidth, window.innerHeight);
+  if (video) video.size(width, height);
+}
+
+function keyPressed(){
+  if (key === 'C'){ // fade clear
+    fill(8,8,18, 220);
+    noStroke();
+    rect(0,0,width,height);
+  }
+  if (key === 'H'){
+    showHelp = !showHelp;
+    document.getElementById('help').style.display = showHelp?'block':'none';
+  }
+}
+
+function fingertip(){
+  if (!predictions.length) return null;
+  const [x,y] = predictions[0].landmarks[8];
+  return createVector(x,y);
+}
+
+function draw(){
+  noStroke();
+  fill(8,8,18, 35);
+  rect(0,0,width,height);
+
+  // ambient wash
+  for (let i=0;i<2;i++){
+    const [r,g,b] = random(PARTY);
+    fill(r,g,b, 6);
+    circle(random(width), random(height), random(100, 260));
+  }
+
+  const pt = fingertip();
+  if (pt){
+    if (lastPt) speed = lerp(speed, p5.Vector.dist(pt, lastPt), 0.3);
+    lastPt = pt.copy();
+  } else {
+    speed = lerp(speed, 0, 0.1);
+  }
+
+  const moving = speed > 2.2;
+  if (moving){
+    angle += map(speed, 0, 50, 0.005, 0.08, true);
+    freezeHold = 10;
+  } else if (freezeHold > 0){
+    angle += 0.01;
+    freezeHold--;
+  }
+
+  push();
+  translate(width/2, height*0.4);
+  const ballR = min(width, height) * 0.12;
+  drawDiscoBall(ballR);
+  const beams = floor(map(speed, 0, 35, 6, 40, true));
+  drawBeams(ballR, beams);
+  pop();
+
+  drawFloor();
+}
+
+function drawDiscoBall(r){
+  push();
+  rotate(angle);
+  noStroke();
+
+  // fill full sphere with shimmering tiles
+  for (let i=0; i<300; i++){
+    const a = random(TWO_PI);
+    const rad = random(r);
+    const x = cos(a)*rad, y = sin(a)*rad;
+    const [rC,gC,bC] = random(PARTY);
+    fill(rC,gC,bC, random(150,230));
+    rectMode(CENTER);
+    rect(x,y, random(5,8), random(5,8), 2);
+  }
+  pop();
+
+  // glowing outline
+  noFill();
+  stroke(255, 200);
+  strokeWeight(2);
+  ellipse(0,0, r*2, r*2);
+
+  // soft glow halo
+  noStroke();
+  fill(200,200,255,50);
+  ellipse(0,0, r*2.5, r*2.5);
+}
+
+function drawBeams(r, count){
+  for (let i=0;i<count;i++){
+    const a = angle + (i/count)*TWO_PI;
+    const len = map(noise(i*0.1, frameCount*0.01), 0,1, height*0.18, height*0.6);
+    const x2 = cos(a) * (r + len);
+    const y2 = sin(a) * (r + len);
+
+    const [rC,gC,bC] = random(PARTY);
+    stroke(rC,gC,bC, 120);
+    strokeWeight(random(2,5));
+    line(cos(a)*r, sin(a)*r, x2, y2);
+
+    noStroke();
+    fill(rC,gC,bC, 18);
+    circle(x2, y2, random(14, 36));
+  }
+}
+
+function drawFloor(){
+  push();
+  translate(0, height*0.72);
+  const tileSize = 60;
+  for (let y=0; y<height*0.28; y+=tileSize){
+    for (let x=0; x<width; x+=tileSize){
+      const [rC,gC,bC] = random(PARTY);
+      fill(rC,gC,bC, random(140,200));
+      rect(x, y, tileSize-4, tileSize-4);
+    }
+  }
+  pop();
+}
+</script>
+</body>
+</html>
